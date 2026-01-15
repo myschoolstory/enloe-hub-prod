@@ -32,7 +32,20 @@ const parseTime = (timeStr: string): number => {
 
 const getCurrentMinutes = (): number => {
   const now = new Date();
-  return now.getHours() * 60 + now.getMinutes();
+  return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+};
+
+const getSecondsRemaining = (endTime: string): number => {
+  const now = new Date();
+  const [hours, minutes] = endTime.split(":").map(Number);
+  const endMinutes = hours * 60 + minutes;
+  return (endMinutes - (now.getHours() * 60 + now.getMinutes())) * 60 - now.getSeconds();
+};
+
+const formatTimeRemaining = (seconds: number): string => {
+  const mins = Math.floor(Math.max(0, seconds) / 60);
+  const secs = Math.floor(Math.max(0, seconds) % 60);
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
 };
 
 interface ScheduleProgressProps {
@@ -41,13 +54,28 @@ interface ScheduleProgressProps {
 
 export const ScheduleProgress = ({ isALunch }: ScheduleProgressProps) => {
   const [currentMinutes, setCurrentMinutes] = useState(getCurrentMinutes());
+  const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const schedule = isALunch ? A_LUNCH_SCHEDULE : B_LUNCH_SCHEDULE;
   const { hasCustomBackground, settings } = useCustomization();
 
   useEffect(() => {
-    const interval = setInterval(() => setCurrentMinutes(getCurrentMinutes()), 1000);
+    const updateTime = () => {
+      setCurrentMinutes(getCurrentMinutes());
+      // Find active period and update seconds remaining
+      for (const period of schedule) {
+        const startMinutes = parseTime(period.start);
+        const endMinutes = parseTime(period.end);
+        if (currentMinutes >= startMinutes && currentMinutes < endMinutes) {
+          setSecondsRemaining(getSecondsRemaining(period.end));
+          break;
+        }
+      }
+    };
+
+    updateTime();
+    const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isALunch, schedule]);
 
   const getPeriodStatus = (period: Period) => {
     const startMinutes = parseTime(period.start);
@@ -108,7 +136,7 @@ export const ScheduleProgress = ({ isALunch }: ScheduleProgressProps) => {
                 {period.name}
                 {status === "active" && (
                   <span className="ml-2 text-sm bg-[#006241] text-white px-2 py-0.5 rounded-full">
-                    NOW
+                    {secondsRemaining !== null ? formatTimeRemaining(secondsRemaining) : "NOW"}
                     {settings.showPercentage && ` - ${Math.round(progress)}%`}
                   </span>
                 )}
